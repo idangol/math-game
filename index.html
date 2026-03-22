@@ -1,0 +1,298 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Intelli-game</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<canvas id="stars-canvas"></canvas>
+<div id="game">
+
+  <!-- NAME SCREEN -->
+  <div id="name-screen">
+    <h1>🌟 Intelli-game 🌟</h1>
+    <p style="color:#aaa;font-size:1rem;margin-bottom:28px;">Numbers, letters — let's go!</p>
+    <p style="font-size:1.3rem; color:#555; margin-bottom:14px;">What's your name?</p>
+    <input id="name-input" type="text" placeholder="Type your name..." maxlength="20" autocomplete="off">
+    <button class="btn" onclick="submitName()">Let's Go! 🚀</button>
+  </div>
+
+  <!-- AGE SCREEN -->
+  <div id="age-screen">
+    <h1>🌟 Intelli-game 🌟</h1>
+    <p>How old are you, <span id="age-name"></span>?</p>
+    <input id="age-input" type="number" min="1" max="18" placeholder="?" autocomplete="off">
+    <button class="btn" onclick="submitAge()">Next! ➡️</button>
+  </div>
+
+  <!-- ANIMAL SCREEN -->
+  <div id="animal-screen">
+    <h1>🌟 Intelli-game 🌟</h1>
+    <p>Which animal do you love most?</p>
+    <div class="animal-grid">
+      <button class="animal-btn" onclick="selectAnimal('Dog','🐶')">
+        <span class="a-icon">🐶</span>
+        <span class="a-label">Dog</span>
+      </button>
+      <button class="animal-btn" onclick="selectAnimal('Cat','🐱')">
+        <span class="a-icon">🐱</span>
+        <span class="a-label">Cat</span>
+      </button>
+      <button class="animal-btn" onclick="selectAnimal('Bunny','🐰')">
+        <span class="a-icon">🐰</span>
+        <span class="a-label">Bunny</span>
+      </button>
+      <button class="animal-btn" onclick="selectAnimal('Fox','🦊')">
+        <span class="a-icon">🦊</span>
+        <span class="a-label">Fox</span>
+      </button>
+    </div>
+  </div>
+
+  <!-- MODE SELECT SCREEN -->
+  <div id="mode-screen">
+    <h1 style="margin-bottom:6px;">Hi <span id="mode-name"></span>! 👋</h1>
+    <h2>What do you want to learn?</h2>
+    <div class="mode-grid">
+      <button class="mode-btn math-btn" onclick="startMathGame()">
+        <span class="mode-icon">🔢</span>
+        <span class="mode-label">Math</span>
+      </button>
+      <button class="mode-btn abc-btn" onclick="startAbcGame()">
+        <span class="mode-icon">🔤</span>
+        <span class="mode-label">ABC</span>
+      </button>
+      <button class="mode-btn hebrew-btn" onclick="startHebrewGame()">
+        <span class="mode-icon">🔡</span>
+        <span class="mode-label">עברית</span>
+      </button>
+      <button class="mode-btn geo-btn" onclick="startGeoGame()">
+        <span class="mode-icon">🔷</span>
+        <span class="mode-label">Shapes</span>
+      </button>
+    </div>
+  </div>
+
+  <!-- MATH QUESTION SCREEN -->
+  <div id="question-screen">
+    <div class="score-bar">
+      <div>⭐ <span id="score-val">0</span> pts</div>
+      <button id="box-btn" class="box-btn locked" onclick="openBox()" disabled>
+        <span class="box-icon">📦</span>
+        <span class="box-count" id="box-count">0</span>
+      </button>
+      <div>Q <span id="q-num">1</span>/10</div>
+    </div>
+
+    <div class="level-indicator">🏆 Level <span id="level-val">1</span></div>
+    <div class="dots" id="math-dots"></div>
+    <div id="player-greeting"></div>
+    <div id="question-text">2 + 3 = ?</div>
+
+    <div id="answer-row">
+      <input id="answer-input" type="number" min="0" max="999" placeholder="?" autocomplete="off">
+      <button id="hint-btn" onclick="openHint()" title="Show me with pictures!">?</button>
+    </div>
+    <br>
+    <button class="btn blue" onclick="checkAnswer()">Check! ✔</button>
+    <div class="feedback" id="feedback"></div>
+    <button type="button" class="menu-link" onclick="showModeSelect()">↩ Back to menu</button>
+  </div>
+
+  <!-- ABC QUESTION SCREEN -->
+  <div id="abc-screen">
+    <div class="score-bar">
+      <div>⭐ <span id="abc-score-val">0</span> pts</div>
+      <button id="abc-box-btn" class="box-btn locked" onclick="openBox()" disabled>
+        <span class="box-icon">📦</span>
+        <span class="box-count" id="abc-box-count">0</span>
+      </button>
+      <div>Q <span id="abc-q-num">1</span>/10</div>
+    </div>
+
+    <div class="level-indicator">🏆 Level <span id="abc-level-val">1</span></div>
+    <div class="dots" id="abc-dots"></div>
+    <div id="abc-player-greeting"></div>
+
+    <div id="abc-word-display">
+      <span id="abc-emoji">🍎</span>
+      <div id="abc-word">Apple</div>
+    </div>
+
+    <p id="abc-prompt">What letter does this word start with?</p>
+    <button id="abc-say-btn" onclick="abcSayWord()">🔊 Say it again</button>
+
+    <div id="abc-choices">
+      <button class="letter-btn lc1" id="abc-btn-0" onclick="checkLetter(0)">A</button>
+      <button class="letter-btn lc2" id="abc-btn-1" onclick="checkLetter(1)">B</button>
+      <button class="letter-btn lc3" id="abc-btn-2" onclick="checkLetter(2)" style="display:none">C</button>
+      <button class="letter-btn lc4" id="abc-btn-3" onclick="checkLetter(3)" style="display:none">D</button>
+    </div>
+
+    <div class="feedback" id="abc-feedback"></div>
+    <button type="button" class="menu-link" onclick="showModeSelect()">↩ Back to menu</button>
+  </div>
+
+  <!-- HEBREW QUESTION SCREEN -->
+  <div id="hebrew-screen">
+    <div class="score-bar">
+      <div>⭐ <span id="heb-score-val">0</span> pts</div>
+      <button id="heb-box-btn" class="box-btn locked" onclick="openBox()" disabled>
+        <span class="box-icon">📦</span>
+        <span class="box-count" id="heb-box-count">0</span>
+      </button>
+      <div>Q <span id="heb-q-num">1</span>/10</div>
+    </div>
+    <div class="level-indicator">🏆 Level <span id="heb-level-val">1</span></div>
+    <div class="dots" id="heb-dots"></div>
+    <div id="heb-player-greeting"></div>
+    <div id="heb-word-display">
+      <span id="heb-emoji">🍎</span>
+      <div id="heb-word">תפוח</div>
+    </div>
+    <p id="heb-prompt">באיזו אות מתחילה המילה?</p>
+    <button id="heb-say-btn" onclick="hebrewSayWord()">🔊 שוב</button>
+    <div id="heb-choices">
+      <button class="letter-btn lc1" id="heb-btn-0" onclick="checkHebrewLetter(0)">א</button>
+      <button class="letter-btn lc2" id="heb-btn-1" onclick="checkHebrewLetter(1)">ב</button>
+      <button class="letter-btn lc3" id="heb-btn-2" onclick="checkHebrewLetter(2)" style="display:none">ג</button>
+      <button class="letter-btn lc4" id="heb-btn-3" onclick="checkHebrewLetter(3)" style="display:none">ד</button>
+    </div>
+    <div class="feedback" id="heb-feedback"></div>
+    <button type="button" class="menu-link" onclick="showModeSelect()">↩ Back to menu</button>
+  </div>
+
+  <!-- GEO QUESTION SCREEN -->
+  <div id="geo-screen">
+    <div class="score-bar">
+      <div>⭐ <span id="geo-score-val">0</span> pts</div>
+      <button id="geo-box-btn" class="box-btn locked" onclick="openBox()" disabled>
+        <span class="box-icon">📦</span>
+        <span class="box-count" id="geo-box-count">0</span>
+      </button>
+      <div>Q <span id="geo-q-num">1</span>/10</div>
+    </div>
+    <div class="level-indicator">🏆 Level <span id="geo-level-val">1</span></div>
+    <div class="dots" id="geo-dots"></div>
+    <div id="geo-player-greeting"></div>
+
+    <!-- Type A: show one shape, pick its name -->
+    <div id="geo-name-view">
+      <p id="geo-name-prompt">What shape is this?</p>
+      <canvas id="geo-shape-canvas" width="200" height="200"></canvas>
+      <div id="geo-name-choices"></div>
+    </div>
+
+    <!-- Type B: show 3 shapes, click the named one -->
+    <div id="geo-find-view">
+      <p id="geo-find-prompt">לחץ על המשולש!</p>
+      <canvas id="geo-find-canvas" width="360" height="180"></canvas>
+    </div>
+
+    <div class="feedback" id="geo-feedback"></div>
+    <button type="button" class="menu-link" onclick="showModeSelect()">↩ Back to menu</button>
+  </div>
+
+  <!-- END SCREEN -->
+  <div id="end-screen">
+    <h2 id="end-title"></h2>
+    <div id="final-score"></div>
+    <p id="end-msg"></p>
+    <p id="end-box-note"></p>
+    <button class="btn" onclick="restartGame()">Play Again! 🔄</button>
+    <br><br>
+    <button class="btn blue" onclick="showModeSelect()" style="font-size:1rem;padding:10px 24px;">Change Mode 🔀</button>
+  </div>
+
+  <!-- PARKING GAME SCREEN -->
+  <div id="parking-screen">
+    <div id="parking-title" style="font-size:1.15rem;font-weight:bold;color:#333;margin-bottom:10px;">🚗 Park the car!</div>
+    <canvas id="parking-canvas"></canvas>
+    <p id="park-instruction">Use arrow keys ← ↑ → ↓ to move</p>
+    <div id="park-controls">
+      <div class="arrow-row">
+        <button class="park-arrow" data-key="ArrowUp">▲</button>
+      </div>
+      <div class="arrow-row">
+        <button class="park-arrow" data-key="ArrowLeft">◄</button>
+        <button class="park-arrow" data-key="ArrowDown">▼</button>
+        <button class="park-arrow" data-key="ArrowRight">►</button>
+      </div>
+    </div>
+  </div>
+
+</div>
+
+<!-- FLOAT LAYER -->
+<div id="float-layer"></div>
+
+<!-- TREASURE BOX MODAL -->
+<div id="box-overlay" class="modal-overlay">
+  <div id="box-modal" class="modal-box">
+    <button class="modal-close" onclick="closeBox()">✕</button>
+    <h3>📦 Your Treasure Box!</h3>
+    <div id="box-grid-view">
+      <p class="sub" id="box-sub">Tap an item to show it!</p>
+      <div id="box-items-grid"></div>
+    </div>
+    <div id="box-show-view">
+      <div id="box-shown-emoji"></div>
+      <div id="box-shown-sparkle">✨ ✨ ✨</div>
+      <button class="btn-small" onclick="returnToGrid()">Put it back 📦</button>
+    </div>
+  </div>
+</div>
+
+<!-- BREAK PROMPT MODAL -->
+<div id="break-overlay" class="modal-overlay">
+  <div id="break-modal" class="modal-box">
+    <div style="font-size:2.8rem;margin-bottom:6px">🎉</div>
+    <h3 id="break-title">Round done!</h3>
+    <p id="break-score" class="modal-sub">Want a little break?</p>
+    <div class="modal-btn-row">
+      <button class="btn" id="break-game-btn" onclick="takeBreak()">Yes! Fun game! 🎮</button>
+      <button class="btn blue" onclick="skipBreak()">No, keep going! 💪</button>
+    </div>
+    <button class="stop-link" onclick="stopPlaying()">Stop for now 🛑</button>
+  </div>
+</div>
+
+<!-- SWITCH SUGGESTION MODAL -->
+<div id="switch-overlay" class="modal-overlay">
+  <div id="switch-modal" class="modal-box">
+    <div style="font-size:2.8rem;margin-bottom:6px">🌟</div>
+    <h3 id="switch-title">Wow, you've done so much!</h3>
+    <p id="switch-sub" class="modal-sub">Want to try something different?</p>
+    <div class="modal-btn-row">
+      <button class="btn" id="switch-yes-btn" onclick="doSwitch()">Yes! Switch! 🔀</button>
+      <button class="btn blue" onclick="skipSwitch()">No, more of this! 🎯</button>
+    </div>
+    <button class="stop-link" onclick="stopPlaying()">Stop for now 🛑</button>
+  </div>
+</div>
+
+<!-- HINT MODAL -->
+<div id="hint-overlay" class="modal-overlay">
+  <div id="hint-modal" class="modal-box">
+    <button class="modal-close" onclick="closeHint()">✕</button>
+    <h3 id="hint-title">Let me show you!</h3>
+    <div id="hint-content"></div>
+  </div>
+</div>
+
+<!-- LEVEL-UP MODAL -->
+<div id="levelup-overlay" class="modal-overlay">
+  <div id="levelup-modal" class="modal-box" style="text-align:center">
+    <span class="lu-arrow">⬆️</span>
+    <h3>LEVEL UP!</h3>
+    <div class="lu-badge">Level <span id="levelup-num">2</span></div>
+    <p id="levelup-msg"></p>
+  </div>
+</div>
+
+
+<script src="game.js"></script>
+</body>
+</html>

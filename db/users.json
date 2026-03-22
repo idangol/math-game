@@ -1,0 +1,33 @@
+{
+  "idan": {
+    "name": "Idan",
+    "age": 7,
+    "animal": "🐱 Cat",
+    "createdAt": "2026-03-16T20:19:44.876Z"
+  },
+  "idann": {
+    "name": "Idann",
+    "age": 8,
+    "animal": "🦊 Fox",
+    "createdAt": "2026-03-16T21:17:34.061Z"
+  },
+  "naama": {
+    "name": "Naama",
+    "age": 5,
+    "animal": "🐶 Dog",
+    "createdAt": "2026-03-17T06:52:16.532Z",
+    "totalCorrect": 80
+  },
+  "claude": {
+    "name": "Claude",
+    "age": 5,
+    "animal": "🐶 Dog",
+    "createdAt": "2026-03-17T12:58:22.724Z"
+  },
+  "naama 1": {
+    "name": "Naama 1",
+    "age": 5,
+    "animal": "🐰 Bunny",
+    "createdAt": "2026-03-20T16:14:12.938Z"
+  }
+}

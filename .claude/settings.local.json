@@ -1,0 +1,15 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(npm install:*)",
+      "Bash(curl -s -X POST http://localhost:3000/api/users -H \"Content-Type: application/json\" -d \"{\"\"name\"\":\"\"Idan\"\",\"\"age\"\":7,\"\"animal\"\":\"\"Dog\"\"}\")",
+      "Bash(curl -s http://localhost:3000/api/users/idan)",
+      "Bash(curl -s -X POST http://localhost:3000/api/users/Idan/sessions -H \"Content-Type: application/json\" -d \"{\"\"mode\"\":\"\"math\"\",\"\"score\"\":9,\"\"total\"\":10}\")",
+      "Bash(curl -s http://localhost:3000/api/users/Idan/sessions)",
+      "Bash(\"c:/Users/Idan/claude-code-projects/math-game/db/users.json\")",
+      "Bash(\"c:/Users/Idan/claude-code-projects/math-game/db/sessions.json\")",
+      "Bash(claude mcp:*)",
+      "Bash(py --version)"
+    ]
+  }
+}
