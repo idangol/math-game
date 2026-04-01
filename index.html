@@ -72,6 +72,10 @@
         <span class="mode-icon">🔷</span>
         <span class="mode-label">Shapes</span>
       </button>
+      <button class="mode-btn series-btn" onclick="startSeriesGame()">
+        <span class="mode-icon">🔢</span>
+        <span class="mode-label">Series</span>
+      </button>
     </div>
   </div>
 
@@ -195,6 +199,30 @@
     <button type="button" class="menu-link" onclick="showModeSelect()">↩ Back to menu</button>
   </div>
 
+  <!-- SERIES QUESTION SCREEN -->
+  <div id="series-screen">
+    <div class="score-bar">
+      <div>⭐ <span id="series-score-val">0</span> pts</div>
+      <button id="series-box-btn" class="box-btn locked" onclick="openBox()" disabled>
+        <span class="box-icon">📦</span>
+        <span class="box-count" id="series-box-count">0</span>
+      </button>
+      <div>Q <span id="series-q-num">1</span>/10</div>
+    </div>
+    <div class="level-indicator">🏆 Level <span id="series-level-val">1</span></div>
+    <div class="dots" id="series-dots"></div>
+    <div id="series-player-greeting"></div>
+    <div id="series-sequence"></div>
+    <div id="series-choice-row"></div>
+    <div id="series-answer-row">
+      <input id="series-answer-input" type="number" min="-999" max="9999" placeholder="?" autocomplete="off">
+    </div>
+    <br>
+    <button id="series-check-btn" class="btn blue" onclick="checkSeriesAnswer()">Check! ✔</button>
+    <div class="feedback" id="series-feedback"></div>
+    <button type="button" class="menu-link" onclick="showModeSelect()">↩ Back to menu</button>
+  </div>
+
   <!-- END SCREEN -->
   <div id="end-screen">
     <h2 id="end-title"></h2>
@@ -221,6 +249,30 @@
         <button class="park-arrow" data-key="ArrowRight">►</button>
       </div>
     </div>
+  </div>
+
+  <!-- MAZE MINI-GAME SCREEN -->
+  <div id="maze-screen">
+    <div id="maze-title" style="font-size:1.15rem;font-weight:bold;color:#333;margin-bottom:10px;">🌀 Find the way!</div>
+    <canvas id="maze-canvas"></canvas>
+    <p id="maze-instruction">Use arrow keys ← ↑ → ↓ to move</p>
+    <div id="maze-controls">
+      <div class="arrow-row">
+        <button class="maze-arrow" data-key="ArrowUp">▲</button>
+      </div>
+      <div class="arrow-row">
+        <button class="maze-arrow" data-key="ArrowLeft">◄</button>
+        <button class="maze-arrow" data-key="ArrowDown">▼</button>
+        <button class="maze-arrow" data-key="ArrowRight">►</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MEMORY MINI-GAME SCREEN -->
+  <div id="memory-screen">
+    <div id="memory-title" style="font-size:1.15rem;font-weight:bold;color:#333;margin-bottom:10px;">🎴 Find the matching pairs!</div>
+    <div id="memory-grid"></div>
+    <div id="memory-status"></div>
   </div>
 
 </div>
@@ -286,9 +338,12 @@
 <div id="levelup-overlay" class="modal-overlay">
   <div id="levelup-modal" class="modal-box" style="text-align:center">
     <span class="lu-arrow">⬆️</span>
-    <h3>LEVEL UP!</h3>
-    <div class="lu-badge">Level <span id="levelup-num">2</span></div>
+    <h3>Ready for Level <span id="levelup-num">2</span>?</h3>
     <p id="levelup-msg"></p>
+    <div class="modal-btn-row">
+      <button type="button" class="btn" onclick="confirmLevelUp()">Yes! Level Up! 🚀</button>
+      <button type="button" class="btn blue" onclick="stayAtLevel()">Stay here 🎯</button>
+    </div>
   </div>
 </div>
 

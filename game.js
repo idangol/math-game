@@ -3,38 +3,61 @@ const TOTAL_QUESTIONS  = 10;
   const ALPHABET         = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ';
   const HEBREW_ALPHABET  = 'אבגדהוזחטיכלמנסעפצקרשת';
 
+  const SERIES_PATTERN_PAIRS = [
+    ['🐱','🐶'], ['🔴','🟡'], ['🌟','🌙'], ['🍎','🍊'],
+    ['🐸','🐰'], ['🌺','🌻'], ['🚗','✈️'], ['🎈','🎀'],
+    ['🔵','🟢'], ['🦊','🐻'], ['🍕','🍔'], ['🌊','🏔️'],
+  ];
+  const SERIES_PATTERN_TRIOS = [
+    ['🔴','🟡','🟢'], ['🐱','🐶','🐸'], ['🌟','🌙','☀️'],
+    ['🍎','🍊','🍋'], ['🚗','✈️','🚢'], ['🌸','🌻','🍁'],
+    ['🐘','🦒','🦁'], ['🎵','🎸','🥁'],
+  ];
+  const SERIES_COUNT_EMOJIS = ['🌟','🍎','🎈','🦋','⭐','🌸','🍪','🐾','🎵','💎'];
+
   // ── LEVEL CONFIG ──────────────────────────────────────────────
-  // Each entry: { maxVal, ops, mulMax, easyRatio }
-  // Level advances every 15 total correct answers (across all sessions)
-  const LEVELS = [
-    { maxVal: 10, ops: ['+'],            mulMax: 0, easyRatio: 0    }, // 1
-    { maxVal: 12, ops: ['+', '-'],       mulMax: 0, easyRatio: 0.20 }, // 2
-    { maxVal: 15, ops: ['+', '-'],       mulMax: 0, easyRatio: 0.25 }, // 3
-    { maxVal: 20, ops: ['+', '-', '×'], mulMax: 3, easyRatio: 0.25 }, // 4
-    { maxVal: 25, ops: ['+', '-', '×'], mulMax: 5, easyRatio: 0.30 }, // 5
-    { maxVal: 30, ops: ['+', '-', '×'], mulMax: 9, easyRatio: 0.30 }, // 6
+  // Math only: addition & subtraction, max 20. No multiplication.
+  const MATH_LEVELS = [
+    { maxVal:  5, ops: ['+']       }, // Level 1: add up to 5
+    { maxVal: 10, ops: ['+']       }, // Level 2: add up to 10
+    { maxVal: 10, ops: ['+', '-']  }, // Level 3: add & subtract up to 10
+    { maxVal: 20, ops: ['+', '-']  }, // Level 4: add & subtract up to 20
   ];
   const CORRECT_PER_LEVEL = 15;
 
-  function getLevelCfg(lvl) {
-    return LEVELS[Math.min(lvl - 1, LEVELS.length - 1)];
+  function getMathLevelCfg(lvl) {
+    return MATH_LEVELS[Math.min(lvl - 1, MATH_LEVELS.length - 1)];
   }
 
-  function levelFromCorrect(total) {
-    return Math.min(Math.floor(total / CORRECT_PER_LEVEL) + 1, LEVELS.length);
+  function getMaxLevels(mode) {
+    if (mode === 'math')   return MATH_LEVELS.length; // 4
+    if (mode === 'geo')    return 4;
+    if (mode === 'series') return 4;
+    return 3; // abc, hebrew: 3 levels (2 / 3 / 4 choices)
   }
 
   // ── SHARED STATE ──────────────────────────────────────────────
-  let playerName         = '';
-  let playerAge          = null;
-  let playerAnimal       = '';
-  let playerLevel        = 1;
-  let playerTotalCorrect = 0;
-  let currentMode        = ''; // 'math' | 'abc' | 'hebrew' | 'geo'
+  let playerName   = '';
+  let playerAge    = null;
+  let playerAnimal = '';
+  let currentMode  = ''; // 'math' | 'abc' | 'hebrew' | 'geo' | 'series'
+
+  // Per-type levels and correct counts — reset to 1 on every name entry
+  let typeLevels  = { math: 1, abc: 1, hebrew: 1, geo: 1, series: 1 };
+  let typeCorrect = { math: 0, abc: 0, hebrew: 0, geo: 0, series: 0 };
   let score = 0;
   let rewardBox    = [];
   let collectIndex = 0;
   let correctMsgIndex = 0;
+
+  // ── SERIES STATE ──────────────────────────────────────────────
+  let seriesCurrentQ   = 0;
+  let seriesAnswer     = 0;
+  let seriesMissingIdx = 0;
+  let seriesCanAnswer  = true;
+  let seriesType    = 'number'; // 'number' | 'pattern' | 'count'
+  let seriesChoices = [];
+  let seriesEmoji   = '';
 
   // ── MATH STATE ────────────────────────────────────────────────
   let currentQ   = 0;
@@ -181,7 +204,7 @@ const TOTAL_QUESTIONS  = 10;
 
   // ── SCREENS ───────────────────────────────────────────────────
   function hideAll() {
-    ['name-screen','age-screen','animal-screen','mode-screen','question-screen','abc-screen','hebrew-screen','geo-screen','end-screen','parking-screen']
+    ['name-screen','age-screen','animal-screen','mode-screen','question-screen','abc-screen','hebrew-screen','geo-screen','series-screen','end-screen','parking-screen','maze-screen','memory-screen']
       .forEach(id => document.getElementById(id).style.display = 'none');
   }
 
@@ -202,16 +225,18 @@ const TOTAL_QUESTIONS  = 10;
     try {
       const res = await fetch(`/api/users/${encodeURIComponent(playerName)}`);
       if (res.ok) {
-        // Returning user — restore profile and go straight to mode select
-        const user         = await res.json();
-        playerAge          = user.age;
-        playerAnimal       = user.animal;
-        playerTotalCorrect = user.totalCorrect ?? 0;
-        playerLevel        = levelFromCorrect(playerTotalCorrect);
+        // Returning user — restore profile, always start levels fresh
+        const user   = await res.json();
+        playerAge    = user.age;
+        playerAnimal = user.animal;
+        typeLevels   = { math: 1, abc: 1, hebrew: 1, geo: 1, series: 1 };
+        typeCorrect  = { math: 0, abc: 0, hebrew: 0, geo: 0, series: 0 };
         speak(`Welcome back, ${playerName}!`);
         showModeSelect();
       } else {
-        // New user — ask for age
+        // New user — reset levels then ask for age
+        typeLevels  = { math: 1, abc: 1, hebrew: 1, geo: 1, series: 1 };
+        typeCorrect = { math: 0, abc: 0, hebrew: 0, geo: 0, series: 0 };
         hideAll();
         document.getElementById('age-screen').style.display = 'block';
         document.getElementById('age-name').textContent = playerName;
@@ -259,11 +284,11 @@ const TOTAL_QUESTIONS  = 10;
     hintObjectIndex = 0; correctMsgIndex = 0;
     hideAll();
     document.getElementById('question-screen').style.display = 'block';
-    document.getElementById('level-val').textContent = playerLevel;
+    document.getElementById('level-val').textContent = typeLevels.math;
     buildDots('math-dots', TOTAL_QUESTIONS);
     updateBoxBtn();
     nextQuestion();
-    setTimeout(() => speak(`Level ${playerLevel}! Let's do some math, ${playerName}! Are you ready?`), 300);
+    setTimeout(() => speak(`Level ${typeLevels.math}! Let's do some math, ${playerName}! Are you ready?`), 300);
   }
 
   function buildDots(containerId, n) {
@@ -283,29 +308,19 @@ const TOTAL_QUESTIONS  = 10;
     const inp = document.getElementById('answer-input');
     inp.value = ''; inp.className = ''; inp.focus();
 
-    // Pick config: occasionally use an easier level for mix
-    const cfg = getLevelCfg(playerLevel);
-    const useCfg = (playerLevel > 1 && Math.random() < cfg.easyRatio)
-      ? getLevelCfg(Math.ceil(Math.random() * (playerLevel - 1)))
-      : cfg;
+    const cfg = getMathLevelCfg(typeLevels.math);
+    const op  = cfg.ops[Math.floor(Math.random() * cfg.ops.length)];
 
-    const op = useCfg.ops[Math.floor(Math.random() * useCfg.ops.length)];
-
-    if (op === '×') {
-      currentA  = Math.floor(Math.random() * (useCfg.mulMax - 1)) + 2;
-      currentB  = Math.floor(Math.random() * 9) + 1;
-      currentOp = '×';
-      answer    = currentA * currentB;
-    } else if (op === '+') {
-      currentA  = Math.floor(Math.random() * useCfg.maxVal);
+    if (op === '+') {
+      currentA  = Math.floor(Math.random() * cfg.maxVal);
       currentB  = Math.min(
-        Math.floor(Math.random() * (useCfg.maxVal - currentA + 1)),
-        useCfg.maxVal - currentA
+        Math.floor(Math.random() * (cfg.maxVal - currentA + 1)),
+        cfg.maxVal - currentA
       );
       currentOp = '+';
       answer    = currentA + currentB;
     } else {
-      currentA  = Math.floor(Math.random() * (useCfg.maxVal - 1)) + 2;
+      currentA  = Math.floor(Math.random() * (cfg.maxVal - 1)) + 2;
       currentB  = Math.floor(Math.random() * currentA);
       currentOp = '-';
       answer    = currentA - currentB;
@@ -317,7 +332,7 @@ const TOTAL_QUESTIONS  = 10;
     document.getElementById('question-text').classList.add('pop-in');
     document.getElementById('q-num').textContent    = currentQ + 1;
     document.getElementById('score-val').textContent = score;
-    document.getElementById('level-val').textContent = playerLevel;
+    document.getElementById('level-val').textContent = typeLevels.math;
 
     const greetings = [
       `Come on, ${playerName}! 🌟`, `You've got this, ${playerName}!`,
@@ -340,7 +355,7 @@ const TOTAL_QUESTIONS  = 10;
 
     if (given === answer) {
       score++;
-      playerTotalCorrect++;
+      typeCorrect.math++;
       markDot('math-dots', currentQ, 'done');
       document.getElementById('score-val').textContent = score;
       const earned = collectibles[collectIndex % collectibles.length]; collectIndex++;
@@ -386,16 +401,17 @@ const TOTAL_QUESTIONS  = 10;
     abcQueue = [...abcWords].sort(() => Math.random() - 0.5).slice(0, TOTAL_QUESTIONS);
     hideAll();
     document.getElementById('abc-screen').style.display = 'block';
-    document.getElementById('abc-level-val').textContent = playerLevel;
+    document.getElementById('abc-level-val').textContent = typeLevels.abc;
     buildDots('abc-dots', TOTAL_QUESTIONS);
     updateBoxBtn();
     nextAbcQuestion();
-    setTimeout(() => speak(`Level ${playerLevel}! Let's learn the ABCs, ${playerName}!`), 300);
+    setTimeout(() => speak(`Level ${typeLevels.abc}! Let's learn the ABCs, ${playerName}!`), 300);
   }
 
   function abcNumChoices() {
-    if (playerLevel <= 2) return 2;
-    if (playerLevel <= 4) return 3;
+    const lvl = typeLevels[currentMode];
+    if (lvl <= 1) return 2;
+    if (lvl <= 2) return 3;
     return 4;
   }
 
@@ -405,7 +421,7 @@ const TOTAL_QUESTIONS  = 10;
     document.getElementById('abc-feedback').className  = 'feedback';
     document.getElementById('abc-score-val').textContent = score;
     document.getElementById('abc-q-num').textContent     = abcCurrentQ + 1;
-    document.getElementById('abc-level-val').textContent = playerLevel;
+    document.getElementById('abc-level-val').textContent = typeLevels.abc;
 
     const q          = abcQueue[abcCurrentQ];
     const numChoices = abcNumChoices();
@@ -460,7 +476,7 @@ const TOTAL_QUESTIONS  = 10;
     if (btnIndex === abcCorrectIdx) {
       // correct!
       score++;
-      playerTotalCorrect++;
+      typeCorrect.abc++;
       markDot('abc-dots', abcCurrentQ, 'done');
       document.getElementById('abc-score-val').textContent = score;
       const earned = collectibles[collectIndex % collectibles.length]; collectIndex++;
@@ -501,11 +517,11 @@ const TOTAL_QUESTIONS  = 10;
     hebrewQueue = [...hebrewWords].sort(() => Math.random() - 0.5).slice(0, TOTAL_QUESTIONS);
     hideAll();
     document.getElementById('hebrew-screen').style.display = 'block';
-    document.getElementById('heb-level-val').textContent = playerLevel;
+    document.getElementById('heb-level-val').textContent = typeLevels.hebrew;
     buildDots('heb-dots', TOTAL_QUESTIONS);
     updateBoxBtn();
     nextHebrewQuestion();
-    setTimeout(() => speak(`Level ${playerLevel}! Let's learn Hebrew, ${playerName}!`), 300);
+    setTimeout(() => speak(`Level ${typeLevels.hebrew}! Let's learn Hebrew, ${playerName}!`), 300);
   }
 
   function nextHebrewQuestion() {
@@ -514,7 +530,7 @@ const TOTAL_QUESTIONS  = 10;
     document.getElementById('heb-feedback').className   = 'feedback';
     document.getElementById('heb-score-val').textContent = score;
     document.getElementById('heb-q-num').textContent     = hebrewCurrentQ + 1;
-    document.getElementById('heb-level-val').textContent = playerLevel;
+    document.getElementById('heb-level-val').textContent = typeLevels.hebrew;
 
     const q          = hebrewQueue[hebrewCurrentQ];
     const numChoices = abcNumChoices();
@@ -565,7 +581,7 @@ const TOTAL_QUESTIONS  = 10;
 
     if (btnIndex === hebrewCorrectIdx) {
       score++;
-      playerTotalCorrect++;
+      typeCorrect.hebrew++;
       markDot('heb-dots', hebrewCurrentQ, 'done');
       document.getElementById('heb-score-val').textContent = score;
       const earned = collectibles[collectIndex % collectibles.length]; collectIndex++;
@@ -622,9 +638,9 @@ const TOTAL_QUESTIONS  = 10;
   let geoFindPositions  = [];     // [{x, y, radius, shape}] for find questions
 
   function geoAvailableShapes(lvl) {
-    if (lvl <= 2) return GEO_SHAPES.slice(0, 4);   // circle, triangle, square, rectangle
-    if (lvl <= 4) return GEO_SHAPES.slice(0, 6);   // + pentagon, hexagon
-    if (lvl <= 5) return GEO_SHAPES.slice(0, 9);   // + star, diamond, oval
+    if (lvl <= 1) return GEO_SHAPES.slice(0, 4);   // circle, triangle, square, rectangle
+    if (lvl <= 2) return GEO_SHAPES.slice(0, 6);   // + pentagon, hexagon
+    if (lvl <= 3) return GEO_SHAPES.slice(0, 9);   // + star, diamond, oval
     return GEO_SHAPES;                              // all 12: + trapezoid, line, point
   }
 
@@ -632,18 +648,18 @@ const TOTAL_QUESTIONS  = 10;
     currentMode = 'geo';
     score = 0; geoCurrentQ = 0; rewardBox = []; collectIndex = 0; correctMsgIndex = 0;
     // Build 10 questions: alternate name / find types
-    const avail = geoAvailableShapes(playerLevel);
+    const avail = geoAvailableShapes(typeLevels.geo);
     geoQueue = Array.from({ length: TOTAL_QUESTIONS }, (_, i) => ({
       type:  i % 2 === 0 ? 'name' : 'find',
       shape: avail[Math.floor(Math.random() * avail.length)],
     }));
     hideAll();
     document.getElementById('geo-screen').style.display = 'block';
-    document.getElementById('geo-level-val').textContent = playerLevel;
+    document.getElementById('geo-level-val').textContent = typeLevels.geo;
     buildDots('geo-dots', TOTAL_QUESTIONS);
     updateBoxBtn();
     nextGeoQuestion();
-    setTimeout(() => speak(`Level ${playerLevel}! Let's learn shapes, ${playerName}!`), 300);
+    setTimeout(() => speak(`Level ${typeLevels.geo}! Let's learn shapes, ${playerName}!`), 300);
   }
 
   function nextGeoQuestion() {
@@ -652,7 +668,7 @@ const TOTAL_QUESTIONS  = 10;
     document.getElementById('geo-feedback').className   = 'feedback';
     document.getElementById('geo-score-val').textContent = score;
     document.getElementById('geo-q-num').textContent     = geoCurrentQ + 1;
-    document.getElementById('geo-level-val').textContent = playerLevel;
+    document.getElementById('geo-level-val').textContent = typeLevels.geo;
 
     const greetings = [
       `Come on, ${playerName}! 🌟`, `You've got this, ${playerName}!`,
@@ -677,8 +693,8 @@ const TOTAL_QUESTIONS  = 10;
     const colorIdx = GEO_SHAPES.findIndex(s => s.id === shape.id);
     drawShapeOnCtx(ctx, shape.id, 100, 100, 72, GEO_COLORS[colorIdx]);
 
-    const avail      = geoAvailableShapes(playerLevel);
-    const numChoices = playerLevel <= 2 ? 3 : 4;
+    const avail      = geoAvailableShapes(typeLevels.geo);
+    const numChoices = typeLevels.geo <= 1 ? 3 : 4;
     const wrongShapes = [];
     while (wrongShapes.length < numChoices - 1) {
       const w = avail[Math.floor(Math.random() * avail.length)];
@@ -711,7 +727,7 @@ const TOTAL_QUESTIONS  = 10;
     document.getElementById('geo-find-prompt').textContent = `לחץ על ה${targetShape.hebrew}!`;
     document.getElementById('geo-find-prompt').dir = 'rtl';
 
-    const avail = geoAvailableShapes(playerLevel);
+    const avail = geoAvailableShapes(typeLevels.geo);
     const others = [];
     while (others.length < 2) {
       const w = avail[Math.floor(Math.random() * avail.length)];
@@ -802,7 +818,7 @@ const TOTAL_QUESTIONS  = 10;
 
   function geoHandleCorrect() {
     score++;
-    playerTotalCorrect++;
+    typeCorrect.geo++;
     markDot('geo-dots', geoCurrentQ, 'done');
     document.getElementById('geo-score-val').textContent = score;
     const earned = collectibles[collectIndex % collectibles.length]; collectIndex++;
@@ -919,32 +935,324 @@ const TOTAL_QUESTIONS  = 10;
     ctx.closePath();
   }
 
-  // ── LEVEL UP ──────────────────────────────────────────────────
-  function checkLevelUp() {
-    const newLevel = levelFromCorrect(playerTotalCorrect);
-    if (newLevel > playerLevel) {
-      playerLevel = newLevel;
-      showLevelUp(newLevel);
+  // ── SERIES GAME ───────────────────────────────────────────────
+  function generateNumberSeriesQ(level) {
+    let step, start, missingIdx;
+    const length = 5;
+    if (level === 1) {
+      step = Math.floor(Math.random() * 2) + 1;
+      start = Math.floor(Math.random() * 5) + 1;
+      missingIdx = Math.floor(Math.random() * 3) + 1;
+    } else if (level === 2) {
+      step = Math.floor(Math.random() * 3) + 2;
+      start = Math.floor(Math.random() * 10) + 1;
+      missingIdx = Math.floor(Math.random() * (length - 2)) + 1;
+    } else if (level === 3) {
+      const asc = Math.random() > 0.4;
+      step = (Math.floor(Math.random() * 5) + 2) * (asc ? 1 : -1);
+      start = asc ? Math.floor(Math.random() * 15) + 1 : Math.floor(Math.random() * 15) + 20;
+      missingIdx = Math.floor(Math.random() * (length - 2)) + 1;
+    } else {
+      const asc = Math.random() > 0.3;
+      step = (Math.floor(Math.random() * 8) + 5) * (asc ? 1 : -1);
+      start = asc ? Math.floor(Math.random() * 20) + 1 : Math.floor(Math.random() * 20) + 60;
+      missingIdx = Math.floor(Math.random() * length);
+    }
+    const sequence = Array.from({ length }, (_, i) => start + i * step);
+    return { type: 'number', sequence, missingIdx, answer: sequence[missingIdx] };
+  }
+
+  // Emoji repeating-pattern series: AB, AAB, ABC, AABB, etc.
+  function generatePatternSeries(level) {
+    let sequence;
+    if (level <= 2) {
+      const pair = SERIES_PATTERN_PAIRS[Math.floor(Math.random() * SERIES_PATTERN_PAIRS.length)];
+      const [A, B] = pair;
+      sequence = level === 1
+        ? [A, B, A, B, A]
+        : (Math.random() > 0.5 ? [A, A, B, A, A] : [A, B, B, A, B]);
+    } else {
+      const trio = SERIES_PATTERN_TRIOS[Math.floor(Math.random() * SERIES_PATTERN_TRIOS.length)];
+      const [A, B, C] = trio;
+      sequence = level === 3
+        ? [A, B, C, A, B]
+        : (Math.random() > 0.5 ? [A, A, B, B, A, A] : [A, B, C, A, B, C]);
+    }
+    const missingIdx = Math.floor(Math.random() * (sequence.length - 2)) + 1;
+    const answer = sequence[missingIdx];
+    const unique = [...new Set(sequence)];
+    const wrongs = unique.filter(e => e !== answer);
+    // one decoy from a different set
+    const decoyPair = SERIES_PATTERN_PAIRS[Math.floor(Math.random() * SERIES_PATTERN_PAIRS.length)];
+    const decoy = decoyPair.find(e => !unique.includes(e)) || SERIES_PATTERN_TRIOS[0][2];
+    const numChoices = level <= 2 ? 3 : 4;
+    const pool = [...wrongs, decoy].filter((v, i, a) => a.indexOf(v) === i && v !== answer);
+    const choices = [answer, ...pool.slice(0, numChoices - 1)].sort(() => Math.random() - 0.5);
+    return { type: 'pattern', sequence, missingIdx, answer, choices };
+  }
+
+  // Visual counting series: groups of emojis that grow by a step
+  function generateCountSeries(level) {
+    const emoji = SERIES_COUNT_EMOJIS[Math.floor(Math.random() * SERIES_COUNT_EMOJIS.length)];
+    const length = 5;
+    let step, start;
+    if (level === 1)      { step = 1; start = 1; }
+    else if (level === 2) { step = Math.random() > 0.5 ? 1 : 2; start = Math.floor(Math.random() * 2) + 1; }
+    else if (level === 3) { step = Math.floor(Math.random() * 2) + 2; start = Math.floor(Math.random() * 2) + 1; }
+    else                  { step = Math.floor(Math.random() * 3) + 2; start = Math.floor(Math.random() * 3) + 1; }
+    const counts = Array.from({ length }, (_, i) => start + i * step);
+    const missingIdx = Math.floor(Math.random() * (length - 2)) + 1;
+    const answer = counts[missingIdx];
+    const choiceSet = new Set([answer]);
+    for (const off of [1, 2, step, step + 1]) {
+      if (choiceSet.size >= 3) break;
+      if (answer - off > 0) choiceSet.add(answer - off);
+      if (choiceSet.size >= 3) break;
+      choiceSet.add(answer + off);
+    }
+    const choices = [...choiceSet].slice(0, 3).sort(() => Math.random() - 0.5);
+    return { type: 'count', sequence: counts, missingIdx, answer, choices, emoji };
+  }
+
+  function generateSeriesQuestion(level) {
+    const r = Math.random();
+    if (r < 0.40) return generateNumberSeriesQ(level);
+    if (r < 0.80) return generatePatternSeries(level);
+    return generateCountSeries(level);
+  }
+
+  function startSeriesGame() {
+    currentMode = 'series';
+    score = 0; seriesCurrentQ = 0; rewardBox = []; collectIndex = 0; correctMsgIndex = 0;
+    seriesType = 'number'; seriesChoices = []; seriesEmoji = '';
+    hideAll();
+    document.getElementById('series-screen').style.display = 'block';
+    document.getElementById('series-level-val').textContent = typeLevels.series;
+    buildDots('series-dots', TOTAL_QUESTIONS);
+    updateBoxBtn();
+    nextSeriesQuestion();
+    setTimeout(() => speak(`Level ${typeLevels.series}! Find the pattern, ${playerName}!`), 300);
+  }
+
+  function renderCountContent(count, emoji) {
+    if (count <= 5) return Array(count).fill(emoji).join(' ');
+    if (count <= 9) return Array(count).fill(emoji).join('');
+    return `${emoji}×${count}`;
+  }
+
+  function nextSeriesQuestion() {
+    seriesCanAnswer = true;
+    document.getElementById('series-feedback').textContent = '';
+    document.getElementById('series-feedback').className  = 'feedback';
+    const inp = document.getElementById('series-answer-input');
+    inp.value = ''; inp.className = '';
+
+    const q = generateSeriesQuestion(typeLevels.series);
+    seriesAnswer     = q.answer;
+    seriesMissingIdx = q.missingIdx;
+    seriesType       = q.type;
+    seriesChoices    = q.choices || [];
+    seriesEmoji      = q.emoji   || '';
+
+    document.getElementById('series-score-val').textContent = score;
+    document.getElementById('series-q-num').textContent     = seriesCurrentQ + 1;
+    document.getElementById('series-level-val').textContent = typeLevels.series;
+
+    const numberGreetings = [
+      `Find the missing number, ${playerName}! 🔢`, `What goes in the blank?`,
+      `Come on, ${playerName}! 🌟`, `You've got this!`, `Show me what you know!`,
+    ];
+    const visualGreetings = [
+      `What comes next, ${playerName}? 🤔`, `Spot the pattern! 🧩`,
+      `Which one fits? 🌟`, `Find the missing piece, ${playerName}!`,
+      `Look carefully at the pattern! 👀`,
+    ];
+    const greetings = q.type === 'number' ? numberGreetings : visualGreetings;
+    document.getElementById('series-player-greeting').textContent =
+      greetings[Math.floor(Math.random() * greetings.length)];
+
+    // Render the sequence boxes
+    const container = document.getElementById('series-sequence');
+    container.innerHTML = '';
+    q.sequence.forEach((val, i) => {
+      if (i > 0) {
+        const arrow = document.createElement('span');
+        arrow.className = 'series-arrow';
+        arrow.textContent = '→';
+        container.appendChild(arrow);
+      }
+      const isMissing = i === q.missingIdx;
+      const box = document.createElement('div');
+      if (q.type === 'number') {
+        box.className = 'series-num' + (isMissing ? ' missing' : '');
+        box.textContent = isMissing ? '?' : val;
+      } else if (q.type === 'pattern') {
+        box.className = 'series-visual-cell' + (isMissing ? ' missing' : '');
+        box.textContent = isMissing ? '?' : val;
+      } else { // count
+        box.className = 'series-count-cell' + (isMissing ? ' missing' : '');
+        box.innerHTML = isMissing ? '?' : renderCountContent(val, q.emoji);
+      }
+      box.style.animation = 'none';
+      void box.offsetWidth;
+      box.style.animation = `popIn 0.35s ease-out ${i * 0.08}s both`;
+      container.appendChild(box);
+    });
+
+    // Show the right answer UI
+    const answerRow = document.getElementById('series-answer-row');
+    const checkBtn  = document.getElementById('series-check-btn');
+    const choiceRow = document.getElementById('series-choice-row');
+    if (q.type === 'number') {
+      answerRow.style.display = '';
+      checkBtn.style.display  = '';
+      choiceRow.innerHTML = '';
+      inp.focus();
+    } else {
+      answerRow.style.display = 'none';
+      checkBtn.style.display  = 'none';
+      choiceRow.innerHTML = '';
+      q.choices.forEach((choice, ci) => {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'btn series-visual-choice';
+        btn.style.animation = `popIn 0.35s ease-out ${(q.sequence.length * 0.08 + ci * 0.1)}s both`;
+        if (q.type === 'pattern') {
+          btn.innerHTML = `<span class="choice-emoji">${choice}</span>`;
+        } else {
+          btn.innerHTML = `<span class="choice-count-emoji">${renderCountContent(choice, q.emoji)}</span><span class="choice-count-num">${choice}</span>`;
+        }
+        btn.onclick = () => checkSeriesVisualAnswer(choice, btn);
+        choiceRow.appendChild(btn);
+      });
+    }
+
+    if (q.type === 'number') {
+      speak(`Find the missing number! The pattern goes: ${q.sequence.filter((_, i) => i !== q.missingIdx).slice(0, 2).join(', ')}...`);
+    } else if (q.type === 'pattern') {
+      speak(`What comes next in the pattern, ${playerName}?`);
+    } else {
+      speak(`How many ${q.emoji} go in the blank?`);
     }
   }
 
-  function showLevelUp(lvl) {
-    const cfg = getLevelCfg(lvl);
-    const msgs = [
-      `Numbers up to ${cfg.maxVal} — let's go!`,
-      `${cfg.ops.includes('×') ? 'Multiplication unlocked! ' : ''}Numbers up to ${cfg.maxVal}!`,
-      `You're on a roll, ${playerName}! Keep it up!`,
-    ];
-    document.getElementById('levelup-num').textContent = lvl;
-    document.getElementById('levelup-msg').textContent = msgs[(lvl - 1) % msgs.length];
+  function checkSeriesVisualAnswer(choice, btn) {
+    if (!seriesCanAnswer) return;
+    seriesCanAnswer = false;
+    const choiceRow = document.getElementById('series-choice-row');
+    choiceRow.querySelectorAll('button').forEach(b => { b.disabled = true; });
+
+    if (choice == seriesAnswer) { // == for string/number coercion safety
+      score++;
+      typeCorrect.series++;
+      markDot('series-dots', seriesCurrentQ, 'done');
+      document.getElementById('series-score-val').textContent = score;
+      btn.classList.add('series-choice-correct');
+      const earned = collectibles[collectIndex % collectibles.length]; collectIndex++;
+      earnItem(earned);
+      gentleFloat(earned, btn);
+      const displayMsg = correctMessages[correctMsgIndex % correctMessages.length]();
+      const spokenMsg  = correctPhrases[correctMsgIndex % correctPhrases.length](playerName);
+      correctMsgIndex++;
+      showFeedback('series-feedback', displayMsg, 'correct');
+      speak(spokenMsg);
+      checkLevelUp();
+      setTimeout(() => {
+        seriesCurrentQ++;
+        if (seriesCurrentQ >= TOTAL_QUESTIONS) afterRound();
+        else nextSeriesQuestion();
+      }, 1600);
+    } else {
+      markDot('series-dots', seriesCurrentQ, 'wrong');
+      btn.classList.add('series-choice-wrong');
+      const msg = wrongMessages[Math.floor(Math.random() * wrongMessages.length)](playerName);
+      showFeedback('series-feedback', msg, 'wrong');
+      speak(`Try again, ${playerName}! Look at the pattern carefully!`);
+      setTimeout(() => {
+        btn.classList.remove('series-choice-wrong');
+        choiceRow.querySelectorAll('button').forEach(b => { b.disabled = false; });
+        seriesCanAnswer = true;
+      }, 800);
+    }
+  }
+
+  function checkSeriesAnswer() {
+    if (seriesType !== 'number') return;
+    if (!seriesCanAnswer) return;
+    const inp = document.getElementById('series-answer-input');
+    const val = inp.value.trim();
+    if (val === '') { inp.focus(); return; }
+    const given = parseInt(val, 10);
+    seriesCanAnswer = false;
+
+    if (given === seriesAnswer) {
+      score++;
+      typeCorrect.series++;
+      markDot('series-dots', seriesCurrentQ, 'done');
+      document.getElementById('series-score-val').textContent = score;
+      const earned = collectibles[collectIndex % collectibles.length]; collectIndex++;
+      earnItem(earned);
+      gentleFloat(earned, inp);
+      const displayMsg = correctMessages[correctMsgIndex % correctMessages.length]();
+      const spokenMsg  = correctPhrases[correctMsgIndex % correctPhrases.length](playerName);
+      correctMsgIndex++;
+      showFeedback('series-feedback', displayMsg, 'correct');
+      speak(spokenMsg);
+      checkLevelUp();
+      setTimeout(() => {
+        seriesCurrentQ++;
+        if (seriesCurrentQ >= TOTAL_QUESTIONS) afterRound();
+        else nextSeriesQuestion();
+      }, 1600);
+    } else {
+      markDot('series-dots', seriesCurrentQ, 'wrong');
+      const msg = wrongMessages[Math.floor(Math.random() * wrongMessages.length)](playerName);
+      showFeedback('series-feedback', msg, 'wrong');
+      inp.classList.add('shake');
+      speak(`Try again, ${playerName}! Look at the pattern carefully!`);
+      setTimeout(() => inp.classList.remove('shake'), 500);
+      seriesCanAnswer = true;
+      inp.value = ''; inp.focus();
+    }
+  }
+
+  // ── LEVEL UP ──────────────────────────────────────────────────
+  function checkLevelUp() {
+    const cur = typeLevels[currentMode];
+    if (cur >= getMaxLevels(currentMode)) return;
+    if (typeCorrect[currentMode] > 0 && typeCorrect[currentMode] % CORRECT_PER_LEVEL === 0) {
+      showLevelUpPrompt(cur + 1);
+    }
+  }
+
+  function showLevelUpPrompt(nextLvl) {
+    let msg = `You got ${CORRECT_PER_LEVEL} right! Want to try harder questions?`;
+    if (currentMode === 'math') {
+      const cfg = getMathLevelCfg(nextLvl);
+      msg = `Numbers up to ${cfg.maxVal}${cfg.ops.includes('-') ? ' with subtraction' : ''}!`;
+    }
+    document.getElementById('levelup-num').textContent = nextLvl;
+    document.getElementById('levelup-msg').textContent = msg;
     document.getElementById('levelup-overlay').classList.add('open');
-    document.getElementById('level-val').textContent     = lvl;
-    document.getElementById('abc-level-val').textContent = lvl;
-    document.getElementById('geo-level-val').textContent = lvl;
-    speak(`Level up! You are now on Level ${lvl}! Amazing, ${playerName}!`);
-    setTimeout(() => {
-      document.getElementById('levelup-overlay').classList.remove('open');
-    }, 3000);
+    speak(`Wow ${playerName}! You got ${CORRECT_PER_LEVEL} right! Ready for level ${nextLvl}?`);
+  }
+
+  function confirmLevelUp() {
+    const nextLvl = typeLevels[currentMode] + 1;
+    typeLevels[currentMode] = nextLvl;
+    document.getElementById('levelup-overlay').classList.remove('open');
+    // Update the visible level badge for the active screen
+    if (currentMode === 'math')   document.getElementById('level-val').textContent        = nextLvl;
+    if (currentMode === 'abc')    document.getElementById('abc-level-val').textContent    = nextLvl;
+    if (currentMode === 'hebrew') document.getElementById('heb-level-val').textContent    = nextLvl;
+    if (currentMode === 'geo')    document.getElementById('geo-level-val').textContent    = nextLvl;
+    if (currentMode === 'series') document.getElementById('series-level-val').textContent = nextLvl;
+    speak(`Level ${nextLvl}! Amazing, ${playerName}!`);
+  }
+
+  function stayAtLevel() {
+    document.getElementById('levelup-overlay').classList.remove('open');
+    speak(`Okay! Keep it up, ${playerName}!`);
   }
 
   // ── GENTLE FLOAT ──────────────────────────────────────────────
@@ -970,7 +1278,7 @@ const TOTAL_QUESTIONS  = 10;
   }
 
   function updateBoxBtn() {
-    ['box-btn', 'abc-box-btn', 'heb-box-btn', 'geo-box-btn'].forEach(id => {
+    ['box-btn', 'abc-box-btn', 'heb-box-btn', 'geo-box-btn', 'series-box-btn'].forEach(id => {
       const btn = document.getElementById(id);
       if (!btn) return;
       btn.querySelector('.box-count').textContent = rewardBox.length;
@@ -1115,10 +1423,12 @@ const TOTAL_QUESTIONS  = 10;
     let title, msg, speech;
     const isLetters = currentMode === 'abc' || currentMode === 'hebrew';
     const isShapes  = currentMode === 'geo';
+    const isSeries  = currentMode === 'series';
     if (score === TOTAL_QUESTIONS) {
       title  = `PERFECT, ${playerName}! 🏆`;
       msg    = isLetters ? `You know every letter! Alphabet superstar! 🌟`
              : isShapes  ? `You know every shape! Geometry superstar! 🔷`
+             : isSeries  ? `You found every missing number! Series superstar! 🔢`
                          : `You got every single one right! Math superstar! 🌟`;
       speech = `Perfect score, ${playerName}! You are a superstar!`;
     } else if (score >= 7) {
@@ -1161,10 +1471,11 @@ const TOTAL_QUESTIONS  = 10;
       body:    JSON.stringify({ mode: currentMode, score, total: TOTAL_QUESTIONS }),
     }).catch(e => console.error('Could not save session:', e));
 
+    const totalCorrect = Object.values(typeCorrect).reduce((a, b) => a + b, 0);
     fetch(`/api/users/${encodeURIComponent(playerName)}`, {
       method:  'PATCH',
       headers: { 'Content-Type': 'application/json' },
-      body:    JSON.stringify({ totalCorrect: playerTotalCorrect }),
+      body:    JSON.stringify({ totalCorrect }),
     }).catch(e => console.error('Could not update progress:', e));
 
     setTimeout(() => speak(speech), 400);
@@ -1175,6 +1486,7 @@ const TOTAL_QUESTIONS  = 10;
     if (currentMode === 'math') startMathGame();
     else if (currentMode === 'abc') startAbcGame();
     else if (currentMode === 'hebrew') startHebrewGame();
+    else if (currentMode === 'series') startSeriesGame();
     else startGeoGame();
   }
 
@@ -1184,6 +1496,14 @@ const TOTAL_QUESTIONS  = 10;
     if (document.getElementById('parking-screen').style.display !== 'none') {
       if (['ArrowUp','ArrowDown','ArrowLeft','ArrowRight'].includes(e.key)) {
         parkKeys[e.key] = true;
+        e.preventDefault();
+      }
+      return;
+    }
+    // Maze game swallows arrow keys
+    if (document.getElementById('maze-screen').style.display !== 'none') {
+      if (['ArrowUp','ArrowDown','ArrowLeft','ArrowRight'].includes(e.key)) {
+        mazeKeys[e.key] = true;
         e.preventDefault();
       }
       return;
@@ -1205,7 +1525,7 @@ const TOTAL_QUESTIONS  = 10;
           document.getElementById('question-screen').style.display !== 'none') { checkAnswer(); }
     }
   });
-  document.addEventListener('keyup', e => { parkKeys[e.key] = false; });
+  document.addEventListener('keyup', e => { parkKeys[e.key] = false; mazeKeys[e.key] = false; });
 
   document.getElementById('hint-overlay').addEventListener('click', function(e) { if (e.target===this) closeHint(); });
   document.getElementById('box-overlay').addEventListener('click',  function(e) { if (e.target===this) closeBox();  });
@@ -1224,27 +1544,40 @@ const TOTAL_QUESTIONS  = 10;
   }
 
   // ── BREAK PROMPT ──────────────────────────────────────────────
+  let nextBreakGame = -1;  // 0-3 = parking scenarios, 4 = maze, 5 = memory
+
   function showBreakPrompt() {
-    nextParkScenario = Math.floor(Math.random() * 4);
-    const gameLabels  = ['Parking 🚗', 'Sailing ⛵', 'Basketball 🏀', 'Spaceship 🚀'];
-    const gameSpeech  = ['a parking game', 'a sailing game', 'basketball', 'a spaceship game'];
-    document.getElementById('break-game-btn').textContent = `Yes! ${gameLabels[nextParkScenario]}!`;
+    nextBreakGame = Math.floor(Math.random() * 6);
+    // keep parking scenario slot consistent
+    if (nextBreakGame < 4) nextParkScenario = nextBreakGame;
+    const gameLabels = ['Parking 🚗', 'Sailing ⛵', 'Basketball 🏀', 'Spaceship 🚀', 'Maze 🌀', 'Memory 🎴'];
+    const gameSpeech = ['a parking game', 'a sailing game', 'basketball', 'a spaceship game', 'a maze', 'a memory game'];
+    document.getElementById('break-game-btn').textContent = `Yes! ${gameLabels[nextBreakGame]}!`;
     document.getElementById('break-title').textContent =
       `Great job, ${playerName}! Round done! 🎉`;
     document.getElementById('break-score').textContent =
       `You scored ${score} / ${TOTAL_QUESTIONS} ⭐  ·  Want a little break?`;
     document.getElementById('break-overlay').classList.add('open');
-    speak(`Great job ${playerName}! Round done! Do you want to play ${gameSpeech[nextParkScenario]}, or keep going?`);
+    speak(`Great job ${playerName}! Round done! Do you want to play ${gameSpeech[nextBreakGame]}, or keep going?`);
+  }
+
+  function _resumeAfterBreak() {
+    if (currentMode === 'math') startMathGame();
+    else if (currentMode === 'abc') startAbcGame();
+    else if (currentMode === 'hebrew') startHebrewGame();
+    else if (currentMode === 'series') startSeriesGame();
+    else startGeoGame();
   }
 
   function takeBreak() {
     document.getElementById('break-overlay').classList.remove('open');
-    startParkingGame(() => {
-      if (currentMode === 'math') startMathGame();
-      else if (currentMode === 'abc') startAbcGame();
-      else if (currentMode === 'hebrew') startHebrewGame();
-      else startGeoGame();
-    });
+    if (nextBreakGame === 4) {
+      startMazeGame(_resumeAfterBreak);
+    } else if (nextBreakGame === 5) {
+      startMemoryGame(_resumeAfterBreak);
+    } else {
+      startParkingGame(_resumeAfterBreak);
+    }
   }
 
   function skipBreak() {
@@ -1252,6 +1585,7 @@ const TOTAL_QUESTIONS  = 10;
     if (currentMode === 'math') startMathGame();
     else if (currentMode === 'abc') startAbcGame();
     else if (currentMode === 'hebrew') startHebrewGame();
+    else if (currentMode === 'series') startSeriesGame();
     else startGeoGame();
   }
 
@@ -1263,10 +1597,10 @@ const TOTAL_QUESTIONS  = 10;
 
   // ── SWITCH SUGGESTION ─────────────────────────────────────────
   function showSwitchSuggestion() {
-    const cycleNext = { math: 'abc', abc: 'hebrew', hebrew: 'geo', geo: 'math' };
+    const cycleNext = { math: 'abc', abc: 'hebrew', hebrew: 'geo', geo: 'series', series: 'math' };
     const nextMode  = cycleNext[currentMode] || 'math';
-    const nextLabel  = { math: 'Math 🔢', abc: 'ABC 🔤', hebrew: 'עברית 🔡', geo: 'Shapes 🔷' }[nextMode];
-    const nextSpeech = { math: 'some math', abc: 'the alphabet', hebrew: 'Hebrew', geo: 'shapes' }[nextMode];
+    const nextLabel  = { math: 'Math 🔢', abc: 'ABC 🔤', hebrew: 'עברית 🔡', geo: 'Shapes 🔷', series: 'Series 🔢' }[nextMode];
+    const nextSpeech = { math: 'some math', abc: 'the alphabet', hebrew: 'Hebrew', geo: 'shapes', series: 'number series' }[nextMode];
     document.getElementById('switch-title').textContent = `Wow, ${playerName}! Time for something new! 🌟`;
     document.getElementById('switch-sub').textContent   = `Want to try ${nextLabel}?`;
     document.getElementById('switch-yes-btn').textContent = `Yes! ${nextLabel}!`;
@@ -1277,11 +1611,12 @@ const TOTAL_QUESTIONS  = 10;
   function doSwitch() {
     document.getElementById('switch-overlay').classList.remove('open');
     roundsCurrentType = 0;
-    const cycleNext = { math: 'abc', abc: 'hebrew', hebrew: 'geo', geo: 'math' };
+    const cycleNext = { math: 'abc', abc: 'hebrew', hebrew: 'geo', geo: 'series', series: 'math' };
     const next = cycleNext[currentMode] || 'math';
     if (next === 'math') startMathGame();
     else if (next === 'abc') startAbcGame();
     else if (next === 'hebrew') startHebrewGame();
+    else if (next === 'series') startSeriesGame();
     else startGeoGame();
   }
 
@@ -1585,6 +1920,260 @@ const TOTAL_QUESTIONS  = 10;
     btn.addEventListener('pointerup',   e => { parkKeys[key] = false; });
     btn.addEventListener('pointerleave',e => { parkKeys[key] = false; });
   });
+
+  // ── MAZE MINI-GAME ────────────────────────────────────────────
+  const MAZE_COLS = 7, MAZE_ROWS = 7;
+  const MAZE_CELL = 52;
+  const MAZE_W = MAZE_COLS * MAZE_CELL, MAZE_H = MAZE_ROWS * MAZE_CELL;
+
+  let mazeGrid     = [];
+  let mazePlayer   = { r: 0, c: 0 };
+  const mazeGoal   = { r: MAZE_ROWS - 1, c: MAZE_COLS - 1 };
+  let mazeKeys     = {};
+  let mazeWon      = false;
+  let mazeAnimId   = null;
+  let mazeReturnFn = null;
+  let mazeMoveTimer = 0;
+
+  // [bg, wallColor, playerEmoji, goalEmoji, titleText, speechText]
+  const mazeThemes = [
+    ['#d4f7d4','#2d6a2d','🐭','🧀','🐭 Help the mouse find the cheese!','Help the mouse find the cheese! Use the arrows to move.'],
+    ['#dbeafe','#1e3a8a','🐸','🌸','🐸 Help the frog reach the flower!','Help the frog reach the flower! Use the arrows to move.'],
+    ['#fef3c7','#92400e','🐝','🌻','🐝 Guide the bee to the sunflower!','Guide the bee to the sunflower! Use the arrows to move.'],
+    ['#f3e8ff','#6b21a8','🦄','🌈','🦄 Lead the unicorn to the rainbow!','Lead the unicorn to the rainbow! Use the arrows to move.'],
+  ];
+  let mazeTheme = 0;
+
+  function generateMaze() {
+    mazeGrid = [];
+    for (let r = 0; r < MAZE_ROWS; r++) {
+      mazeGrid[r] = [];
+      for (let c = 0; c < MAZE_COLS; c++) {
+        mazeGrid[r][c] = { walls: { N: true, S: true, E: true, W: true }, visited: false };
+      }
+    }
+    const opp = { N: 'S', S: 'N', E: 'W', W: 'E' };
+    const dirs = [['N',-1,0],['S',1,0],['E',0,1],['W',0,-1]];
+    function carve(r, c) {
+      mazeGrid[r][c].visited = true;
+      for (const [dir, dr, dc] of [...dirs].sort(() => Math.random() - 0.5)) {
+        const nr = r + dr, nc = c + dc;
+        if (nr < 0 || nr >= MAZE_ROWS || nc < 0 || nc >= MAZE_COLS) continue;
+        if (mazeGrid[nr][nc].visited) continue;
+        mazeGrid[r][c].walls[dir] = false;
+        mazeGrid[nr][nc].walls[opp[dir]] = false;
+        carve(nr, nc);
+      }
+    }
+    carve(0, 0);
+  }
+
+  function startMazeGame(returnFn) {
+    mazeReturnFn  = returnFn;
+    mazeWon       = false;
+    mazePlayer    = { r: 0, c: 0 };
+    mazeKeys      = {};
+    mazeMoveTimer = 0;
+    mazeTheme     = Math.floor(Math.random() * mazeThemes.length);
+    generateMaze();
+
+    hideAll();
+    document.getElementById('maze-screen').style.display = 'block';
+    document.getElementById('maze-title').textContent = mazeThemes[mazeTheme][4];
+
+    const mc  = document.getElementById('maze-canvas');
+    mc.width  = MAZE_W;
+    mc.height = MAZE_H;
+
+    speak(mazeThemes[mazeTheme][5]);
+    if (mazeAnimId) cancelAnimationFrame(mazeAnimId);
+    mazeAnimId = requestAnimationFrame(mazeLoop);
+  }
+
+  function mazeLoop() {
+    if (mazeWon) return;
+    mazeMoveTimer++;
+    if (mazeMoveTimer >= 10) {
+      mazeMoveTimer = 0;
+      const w = mazeGrid[mazePlayer.r][mazePlayer.c].walls;
+      if      ((mazeKeys['ArrowUp']    || mazeKeys['w']) && !w.N) mazePlayer.r--;
+      else if ((mazeKeys['ArrowDown']  || mazeKeys['s']) && !w.S) mazePlayer.r++;
+      else if ((mazeKeys['ArrowLeft']  || mazeKeys['a']) && !w.W) mazePlayer.c--;
+      else if ((mazeKeys['ArrowRight'] || mazeKeys['d']) && !w.E) mazePlayer.c++;
+    }
+    drawMaze();
+    if (mazePlayer.r === mazeGoal.r && mazePlayer.c === mazeGoal.c) {
+      mazeWon = true; onMazeWin(); return;
+    }
+    mazeAnimId = requestAnimationFrame(mazeLoop);
+  }
+
+  function drawMaze() {
+    const canvas = document.getElementById('maze-canvas');
+    const ctx    = canvas.getContext('2d');
+    const [bg, wallColor, playerEmoji, goalEmoji] = mazeThemes[mazeTheme];
+
+    ctx.fillStyle = bg;
+    ctx.fillRect(0, 0, MAZE_W, MAZE_H);
+
+    // Goal highlight + emoji
+    ctx.fillStyle = 'rgba(6,214,160,0.28)';
+    ctx.fillRect(mazeGoal.c * MAZE_CELL, mazeGoal.r * MAZE_CELL, MAZE_CELL, MAZE_CELL);
+    ctx.font = `${MAZE_CELL - 10}px serif`; ctx.textAlign = 'center';
+    ctx.fillText(goalEmoji,
+      mazeGoal.c * MAZE_CELL + MAZE_CELL / 2,
+      mazeGoal.r * MAZE_CELL + MAZE_CELL - 8);
+
+    // Walls
+    ctx.strokeStyle = wallColor; ctx.lineWidth = 4; ctx.lineCap = 'round';
+    for (let r = 0; r < MAZE_ROWS; r++) {
+      for (let c = 0; c < MAZE_COLS; c++) {
+        const x = c * MAZE_CELL, y = r * MAZE_CELL;
+        const wl = mazeGrid[r][c].walls;
+        ctx.beginPath();
+        if (wl.N) { ctx.moveTo(x, y);             ctx.lineTo(x + MAZE_CELL, y); }
+        if (wl.S) { ctx.moveTo(x, y + MAZE_CELL); ctx.lineTo(x + MAZE_CELL, y + MAZE_CELL); }
+        if (wl.W) { ctx.moveTo(x, y);             ctx.lineTo(x, y + MAZE_CELL); }
+        if (wl.E) { ctx.moveTo(x + MAZE_CELL, y); ctx.lineTo(x + MAZE_CELL, y + MAZE_CELL); }
+        ctx.stroke();
+      }
+    }
+
+    // Player
+    ctx.font = `${MAZE_CELL - 8}px serif`; ctx.textAlign = 'center';
+    ctx.fillText(playerEmoji,
+      mazePlayer.c * MAZE_CELL + MAZE_CELL / 2,
+      mazePlayer.r * MAZE_CELL + MAZE_CELL - 8);
+  }
+
+  function onMazeWin() {
+    const canvas = document.getElementById('maze-canvas');
+    const ctx    = canvas.getContext('2d');
+    drawMaze();
+    ctx.fillStyle = 'rgba(6,214,160,0.4)'; ctx.fillRect(0, 0, MAZE_W, MAZE_H);
+    ctx.font = 'bold 26px Comic Sans MS, cursive';
+    ctx.fillStyle = '#fff'; ctx.textAlign = 'center';
+    ctx.shadowColor = 'rgba(0,0,0,0.3)'; ctx.shadowBlur = 6;
+    ctx.fillText('🎉 You found it! 🎉', MAZE_W / 2, MAZE_H / 2 - 10);
+    ctx.font = '18px Comic Sans MS, cursive';
+    ctx.fillText(`Amazing, ${playerName}! 🌟`, MAZE_W / 2, MAZE_H / 2 + 22);
+    ctx.shadowBlur = 0;
+    speak(`Amazing ${playerName}! You solved the maze! Now back to learning!`);
+    ['🎉','⭐','🌟'].forEach((em, i) => {
+      setTimeout(() => {
+        const el = document.createElement('div');
+        el.className = 'gentle-float'; el.textContent = em;
+        el.style.left = (20 + i * 28) + '%'; el.style.top = '52%';
+        document.getElementById('float-layer').appendChild(el);
+        setTimeout(() => el.remove(), 1900);
+      }, i * 180);
+    });
+    setTimeout(() => {
+      document.getElementById('maze-screen').style.display = 'none';
+      if (mazeReturnFn) mazeReturnFn();
+    }, 2800);
+  }
+
+  document.querySelectorAll('.maze-arrow').forEach(btn => {
+    const key = btn.dataset.key;
+    btn.addEventListener('pointerdown', e => { e.preventDefault(); mazeKeys[key] = true; });
+    btn.addEventListener('pointerup',   e => { mazeKeys[key] = false; });
+    btn.addEventListener('pointerleave',e => { mazeKeys[key] = false; });
+  });
+
+  // ── MEMORY MINI-GAME ──────────────────────────────────────────
+  const MEMORY_SETS = [
+    ['🐶','🐱','🐰','🦊','🐸','🦁','🐼','🐨'],
+    ['🍎','🍌','🍓','🍇','🍕','🎂','🍦','🍩'],
+    ['🚗','✈️','🚀','⛵','🚂','🚁','🏎️','🛸'],
+    ['⭐','🌈','🌙','☀️','🌸','🌺','🌻','🍀'],
+  ];
+  let memCards    = [];
+  let memFlipped  = [];
+  let memMatches  = 0;
+  let memLocked   = false;
+  let memReturnFn = null;
+
+  function startMemoryGame(returnFn) {
+    memReturnFn = returnFn;
+    memMatches  = 0;
+    memLocked   = false;
+    memFlipped  = [];
+
+    const set   = MEMORY_SETS[Math.floor(Math.random() * MEMORY_SETS.length)];
+    const pairs = [...set, ...set].sort(() => Math.random() - 0.5);
+
+    const grid  = document.getElementById('memory-grid');
+    grid.innerHTML = '';
+    memCards = [];
+
+    pairs.forEach((emoji, i) => {
+      const card = { emoji, flipped: false, matched: false, el: null };
+      const el   = document.createElement('div');
+      el.className   = 'mem-card';
+      el.textContent = '?';
+      el.addEventListener('click', () => onMemCardClick(i));
+      grid.appendChild(el);
+      card.el = el;
+      memCards.push(card);
+    });
+
+    document.getElementById('memory-status').textContent = '';
+    hideAll();
+    document.getElementById('memory-screen').style.display = 'block';
+    document.getElementById('memory-title').textContent = '🎴 Find the matching pairs!';
+    speak(`Find the matching pairs! Flip two cards and see if they match!`);
+  }
+
+  function onMemCardClick(i) {
+    const card = memCards[i];
+    if (memLocked || card.flipped || card.matched) return;
+    card.flipped = true;
+    card.el.classList.add('flipped');
+    card.el.textContent = card.emoji;
+    memFlipped.push(i);
+    if (memFlipped.length < 2) return;
+
+    const [a, b] = memFlipped;
+    memFlipped = [];
+    if (memCards[a].emoji === memCards[b].emoji) {
+      memCards[a].matched = memCards[b].matched = true;
+      memCards[a].el.classList.add('matched');
+      memCards[b].el.classList.add('matched');
+      memMatches++;
+      document.getElementById('memory-status').textContent =
+        `${memMatches} / ${memCards.length / 2} pairs found! ⭐`;
+      if (memMatches === memCards.length / 2) setTimeout(onMemoryWin, 600);
+    } else {
+      memLocked = true;
+      setTimeout(() => {
+        memCards[a].flipped = memCards[b].flipped = false;
+        memCards[a].el.classList.remove('flipped');
+        memCards[b].el.classList.remove('flipped');
+        memCards[a].el.textContent = memCards[b].el.textContent = '?';
+        memLocked = false;
+      }, 900);
+    }
+  }
+
+  function onMemoryWin() {
+    document.getElementById('memory-title').textContent = `🎉 You matched them all, ${playerName}! 🎉`;
+    document.getElementById('memory-status').textContent = `Amazing job! 🌟`;
+    speak(`Amazing ${playerName}! You matched all the pairs! Now back to learning!`);
+    ['🎉','⭐','🌟'].forEach((em, i) => {
+      setTimeout(() => {
+        const el = document.createElement('div');
+        el.className = 'gentle-float'; el.textContent = em;
+        el.style.left = (20 + i * 28) + '%'; el.style.top = '52%';
+        document.getElementById('float-layer').appendChild(el);
+        setTimeout(() => el.remove(), 1900);
+      }, i * 180);
+    });
+    setTimeout(() => {
+      document.getElementById('memory-screen').style.display = 'none';
+      if (memReturnFn) memReturnFn();
+    }, 2800);
+  }
 
 // ── STARFIELD ────────────────────────────────────────────────
   (function() {

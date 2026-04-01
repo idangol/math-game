@@ -9,7 +9,7 @@
       "Bash(\"c:/Users/Idan/claude-code-projects/math-game/db/users.json\")",
       "Bash(\"c:/Users/Idan/claude-code-projects/math-game/db/sessions.json\")",
       "Bash(claude mcp:*)",
-      "Bash(py --version)"
+      "mcp__playwright"
     ]
   }
 }
